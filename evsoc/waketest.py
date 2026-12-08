@@ -29,6 +29,13 @@ from .transports import TransportError
 Log = Callable[[str], None]
 FORMAT = 1
 
+ENET_ASLEEP = [
+    "No connection over ENET: a sleeping BMW cannot be woken this way. The gateway only switches its Ethernet on while"
+    " the car is awake, and evsoc has nothing to talk to before that.",
+    "Over ENET read only while the car is awake anyway (ignition on, driving; whether charging is enough is still open)."
+    " For continuous operation use a CAN adapter on pins 6/14: it measures the 12 V voltage and sends nothing while the car sleeps.",
+]
+
 
 def _connect(connect, tries: int, pause, log: Log):
     """Open the adapter; over ENET a sleeping car is simply not there, so a few tries count as waking."""
@@ -53,6 +60,10 @@ def run(connect, profiles: dict[str, Profile], *, adapter_url: str = "", profile
                                                                   "watch_minutes": watch_minutes, "step": step},
                     "before": {}, "wake": {"attempts": []}, "timeline": [], "verdict": []}
     start = now()
+    enet = adapter_url.startswith("enet")
+    if enet:
+        log("Note: over ENET a sleeping BMW is not expected to wake up (tested on an i4 G26), and with the ENET cable"
+            " plugged in a locked car may set off its alarm. Stay near the car.")
     log("1. State before ...")
     adapter, tries, error = _connect(connect, 1, pause, log)
     if adapter is None:
@@ -61,8 +72,9 @@ def run(connect, profiles: dict[str, Profile], *, adapter_url: str = "", profile
         adapter, tries, error = _connect(connect, wake_tries, pause, log)
         if adapter is None:
             report["wake"].update(woke=False, error=error)
-            report["verdict"] = ["No connection. The car cannot be reached or woken this way through this adapter.",
-                                 "Check: is the adapter plugged in and powered? Over ENET a sleeping car does not answer."]
+            report["verdict"] = ENET_ASLEEP if enet else [
+                "No connection. The car cannot be reached or woken this way through this adapter.",
+                "Check: is the adapter plugged in and powered? Over ENET a sleeping car does not answer."]
             return _finish(report, start, now)
         report["wake"]["connected_after_tries"] = tries + 1
     try:

@@ -197,6 +197,7 @@ class Session:
                 awake_voltage=float(opts.get("awake_voltage") or 13.0),
                 wake_every=float(opts["wake_every"]) if opts.get("wake_every") else None,
                 wake_at=parse_times([opts["wake_at"]]) if opts.get("wake_at") else None,
+                enet=url.startswith("enet"),
                 log=self.say,
             )
             self.url = url

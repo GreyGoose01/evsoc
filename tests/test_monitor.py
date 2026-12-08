@@ -348,3 +348,64 @@ def test_wake_command(tmp_path, capsys):
     assert "already awake" in text and f"Report: {out}" in text
     assert json.loads(out.read_text())["kind"] == "waketest"
     assert main(["wake", "-a", "mock://corsa-e", "-p", "gibt_es_nicht"]) == 2
+
+
+# -- BMW ENET: no waking, no standing connection ---------------------------------------------------------
+
+def enet_monitor(**kw):
+    """ENET-like adapter: no voltage measurement, reachable means awake (the mock stands in for the gateway)."""
+    car = MockElmTransport("corsa-e", voltage=14.1)
+    opened = []
+
+    def connect():
+        a = ElmAdapter(car)
+        a.reset()
+        a.enet = True
+        a.voltage = lambda: None
+        opened.append(a)
+        return a
+    sink = Collect()
+    logs = []
+    m = Monitor(connect, load_all(), [sink], profile=load_all()["evsoc_stellantis_ecmp"], log=logs.append, **kw)
+    return car, opened, m, sink, logs
+
+
+def test_enet_reads_rarely_and_closes_the_connection():
+    _car, opened, m, sink, logs = enet_monitor(wake_every=24, wake_at=parse_times(["06:00"]))
+    assert m.tick() >= 600                            # not every minute: requests may keep the car awake
+    assert sink.states[-1]["status"] == "awake" and sink.states[-1]["soc"] > 79
+    assert m.adapter is None                          # no standing connection between two readings
+    m.tick()
+    assert len(opened) == 2
+    assert m.wake_every is None and m.wake_at == []   # waking is not possible over ENET
+    assert any("wake-up options are ignored" in line for line in logs)
+    assert "alarm" in sink.states[-1]["note"]
+
+
+def test_enet_flag_from_the_address_and_request_while_asleep():
+    def asleep():
+        raise OSError("host unreachable")
+    sink = Collect()
+    m = Monitor(asleep, load_all(), [sink], wake_every=24, enet=True, log=lambda _m: None)
+    assert m.wake_every is None
+    m.request_wake("MQTT")
+    m.tick()
+    assert "ENET cannot wake it" in sink.states[-1]["last_wake_result"]
+
+
+def test_enet_note_does_not_stick_to_other_adapters():
+    from evsoc.monitor import ENET_NOTE
+    m = Monitor(lambda: None, load_all(), [], state=State(note=ENET_NOTE), log=lambda _m: None)
+    assert m.state.note is None
+
+
+def test_waketest_over_enet_explains_why_it_cannot_wake():
+    from evsoc import waketest
+
+    def asleep():
+        raise OSError("host unreachable")
+    logs = []
+    report = waketest.run(asleep, load_all(), adapter_url="enet://auto", log=logs.append, pause=lambda _s: None)
+    assert report["wake"]["woke"] is False
+    assert "cannot be woken" in report["verdict"][0] and "CAN adapter" in report["verdict"][1]
+    assert "alarm" in logs[0]

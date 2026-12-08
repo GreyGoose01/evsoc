@@ -106,9 +106,9 @@ Je nach Adapter sieht evsoc unterschiedlich viel:
 |---|---|---|
 | ELM327/OBDLink | 12-V-Spannung, ohne Busverkehr | Leseanfrage auf dem CAN |
 | CAN-Interface (`can://`) | Verkehr auf dem Bus | Leseanfrage auf dem CAN |
-| ENET (BMW/Mini) | nur „Gateway erreichbar“ | unklar, siehe unten |
+| ENET (BMW/Mini) | nur „Gateway erreichbar“ | nein (getestet am i4 G26), siehe unten |
 
-**BMW über ENET:** Ein schlafendes Auto ist über ENET nicht erreichbar, und evsoc kann dort keine 12-V-Spannung messen. Ob Verbindungsversuche das Gateway wecken, ist nicht belegt; der Wecktest zeigt es. Umgekehrt kann ein dauerhaft gestecktes ENET-Kabel das Auto wach halten und die 12-V-Batterie leeren. Vor dem Dauerbetrieb über ENET deshalb den Wecktest machen und die 12-V-Spannung über Nacht kontrollieren. Für dauerhaftes Auslesen ist ein Adapter an den CAN-Pins (OBDLink, CAN-Interface, evsoc-Box) die besser prüfbare Wahl, weil er die Spannung misst.
+**BMW über ENET:** Ein schlafendes Auto ist über ENET nicht erreichbar, und evsoc kann dort keine 12-V-Spannung messen. Verbindungsversuche wecken das Gateway nicht (getestet am i4 G26). Ein gestecktes ENET-Kabel kann das Auto außerdem wach halten, und beim i4 löste ein abgeschlossenes Auto mit gestecktem Kabel nach einer Weile die Alarmanlage aus. Deshalb gilt im Dauerbetrieb über ENET: keine Weck-Optionen, höchstens alle 10 Minuten lesen, dazwischen keine Verbindung. Für dauerhaftes Auslesen ist ein Adapter an den CAN-Pins (OBDLink, CAN-Interface, evsoc-Box) die richtige Wahl, weil er die Spannung misst und im Schlaf nichts sendet. Details: [test-bmw-i4.md](test-bmw-i4.md).
 
 ## Einmal am Tag wecken?
 

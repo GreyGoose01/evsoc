@@ -106,7 +106,13 @@ Hängt der UCSI-3000 stattdessen am eingebauten `eth0`, braucht der Pi für zu H
 
 **4. Läuft es?** `journalctl -u evsoc -f` zeigt `Adapter gefunden: enet://auto`. Schläft das Auto, meldet evsoc „keine Verbindung“ und behält den letzten Wert, denn das Gateway ist dann nicht erreichbar.
 
-Für den Dauerbetrieb ist ENET nicht gedacht: Der Adapter schaltet über Pin 8 das Ethernet im Auto ein und kann damit das Einschlafen verhindern. Erst eine Nacht beobachten (12-V-Spannung bzw. Meldungen im Auto) oder den Adapter nur bei Bedarf stecken. Dauerhaft besser ist eine CAN-Platine an Pin 6/14 ([bauanleitung-box.md](bauanleitung-box.md), Bauweg A).
+**Für den Dauerbetrieb taugt ENET beim i4 nicht** (getestet am i4 G26 mit einem normalen ENET-Kabel OBD auf RJ45):
+
+- **Wecken geht nicht.** Im Schlaf schaltet das Gateway sein Ethernet ab; evsoc findet dann niemanden, mit dem es reden könnte. Über ENET lässt sich nur lesen, solange das Auto ohnehin wach ist (Zündung an, Fahren; ob Laden reicht, ist noch offen).
+- **Alarm beim Abschließen.** Mit gestecktem ENET-Kabel ging nach dem Abschließen nach einer Weile die Alarmanlage los. Das Kabel legt Pin 8 (Ethernet-Aktivierung) fest auf +12 V; der i4 erkennt offenbar, dass an der OBD-Buchse etwas hängt. Zweimal Verriegeln (Innenraumschutz und Neigungsalarm aus) hilft dagegen voraussichtlich nicht. Die Alarmanlage wegzucodieren ist keine gute Idee: Gerade die OBD-Buchse ist der Weg, über den Diebe Schlüssel anlernen.
+- Das Kabel kann außerdem das Einschlafen verhindern und die 12-V-Batterie leeren.
+
+evsoc berücksichtigt das: Im Dauerbetrieb über ENET sind die Weck-Optionen aus, evsoc liest höchstens alle 10 Minuten und trennt dazwischen die Verbindung. Dauerhaft besser ist ein CAN-Adapter an Pin 6/14 (OBDLink oder CAN-Platine, [bauanleitung-box.md](bauanleitung-box.md), Bauweg A). Er misst die 12-V-Spannung und sendet nichts, solange das Auto schläft. Ob der i4 beim Wecken über CAN im abgeschlossenen Zustand ebenfalls Alarm gibt, ist noch offen; den ersten Wecktest damit in der Nähe des Autos machen.
 
 ## 4. Was ich zurück brauche
 
@@ -125,3 +131,5 @@ Die VIN steht in den Dateien. Wer sie nicht teilen will, ersetzt sie vorher.
 | `Gateway meldet Fehler 0x00xx` | Steuergerät nicht erreichbar: Zündung an, Auto nicht im Tiefschlaf. |
 | `NRC 0x31 requestOutOfRange` | Diese Kennung gibt es im Steuergerät nicht. Beim Bereichsscan normal. |
 | Ladestand weicht stark ab | Datei `i4-read.txt` schicken; dann passt die Formel für den i4 nicht. |
+| Alarmanlage geht los | Auto mit gestecktem ENET-Kabel abgeschlossen. Kabel vor dem Abschließen abziehen (siehe oben). |
+| Wecktest: keine Verbindung | Über ENET normal: Ein schlafender BMW ist nicht erreichbar und lässt sich so nicht wecken. |

@@ -448,6 +448,7 @@ def cmd_monitor(args) -> int:
         wake_at=parse_times(args.wake_at),
         min_voltage=args.min_voltage,
         wake_gap=args.wake_gap,
+        enet=str(args.adapter or "").startswith("enet"),
         state=load_state(args.state),
         log=(lambda _m: None) if args.json else print,
     )

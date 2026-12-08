@@ -106,7 +106,13 @@ If the UCSI-3000 is on the built-in `eth0` instead, the Pi needs WiFi or a USB L
 
 **4. Is it running?** `journalctl -u evsoc -f` shows `Adapter found: enet://auto`. If the car is asleep, evsoc reports "no connection" and keeps the last value, because the gateway is then not reachable.
 
-ENET is not meant for continuous operation: the adapter switches on the Ethernet in the car through pin 8 and can thereby keep the car from falling asleep. First observe one night (12 V voltage or messages in the car) or plug the adapter in only when needed. Better for the long term is a CAN board on pins 6/14 ([box-build-guide.md](box-build-guide.md), way A).
+**ENET is not suitable for continuous operation on the i4** (tested on an i4 G26 with a plain ENET cable, OBD to RJ45):
+
+- **Waking does not work.** While asleep the gateway switches its Ethernet off, so evsoc has nothing to talk to. Over ENET you can only read while the car is awake anyway (ignition on, driving; whether charging is enough is still open).
+- **Alarm after locking.** With the ENET cable plugged in, the alarm went off a while after the car was locked. The cable ties pin 8 (Ethernet activation) to +12 V; the i4 apparently notices that something hangs on the OBD socket. Locking twice (interior and tilt sensors off) is not expected to help. Coding the alarm away is a bad idea: the OBD socket is exactly the way thieves teach the car new keys.
+- The cable can also keep the car from sleeping and drain the 12 V battery.
+
+evsoc takes this into account: in continuous operation over ENET the wake-up options are off, evsoc reads at most every 10 minutes and closes the connection in between. Better for the long term is a CAN adapter on pins 6/14 (OBDLink or a CAN board, [box-build-guide.md](box-build-guide.md), way A). It measures the 12 V voltage and sends nothing while the car sleeps. Whether the locked i4 also sets off its alarm when woken over CAN is still open; do the first wake test with it near the car.
 
 ## 4. What I need back
 
@@ -123,5 +129,7 @@ The VIN is in the files. If you do not want to share it, replace it beforehand.
 | `No BMW found over ENET` | Ignition on? Connected to the adapter's WiFi? Mobile data or second network off? Give the address directly (`enet://<IP>`). |
 | `No ENET connection to …:6801` | Adapter not ready yet (wait for the LED) or wrong address. |
 | `Gateway reports error 0x00xx` | Control unit not reachable: ignition on, car not in deep sleep. |
+| The alarm goes off | Car locked with the ENET cable plugged in. Unplug the cable before locking (see above). |
+| Wake test: no connection | Normal over ENET: a sleeping BMW is not reachable and cannot be woken this way. |
 | `NRC 0x31 requestOutOfRange` | This identifier does not exist in the control unit. Normal during a range scan. |
 | State of charge differs strongly | Send the file `i4-read.txt`; then the formula does not fit the i4. |

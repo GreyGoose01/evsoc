@@ -7,6 +7,12 @@ The adapter measures that voltage itself (ATRV) without any bus traffic,
 so evsoc only sends requests while the car is awake and never keeps it
 from sleeping. A parked, unplugged car's SoC barely changes, so the last
 reading (with its timestamp) stays valid until the car wakes up again.
+
+BMW ENET is the exception: there is no voltage to measure, the gateway is only reachable while the
+car is awake, and connection attempts do not wake it (tested on an i4 G26). A plugged ENET cable can
+also keep the car from sleeping, and a locked car may set off its alarm because of it. So over ENET
+the monitor never tries to wake, reads at most every ``ENET_INTERVAL`` seconds and closes the
+connection between two readings.
 """
 
 from __future__ import annotations
@@ -252,6 +258,14 @@ def car_awake(adapter, awake_voltage: float) -> tuple[bool, float | None, str]:
 
 WAKE_COMMANDS = {"wake", "read", "wecken", "lesen", "press", "1", "on"}
 
+ENET_INTERVAL = 600  # seconds between two readings over ENET, however short the interval asked for
+ENET_NOTE = ("ENET: a sleeping BMW cannot be woken this way, and with the ENET cable plugged in a locked car may set off"
+             " its alarm. For continuous operation use a CAN adapter on pins 6/14.")
+
+
+def is_enet(adapter) -> bool:
+    return bool(getattr(adapter, "enet", False))
+
 
 class Monitor:
     """Checks the car periodically; see the module docstring for the idea.
@@ -287,6 +301,7 @@ class Monitor:
         wake_tries: int = 3,
         wake_gap: float = 10,
         fields: list[str] | None = None,
+        enet: bool = False,
         state: State | None = None,
         log: Log = print,
         clock: Callable[[], datetime] = lambda: datetime.now().astimezone(),
@@ -311,9 +326,26 @@ class Monitor:
         self._kick = threading.Event()         # ends the pause between two checks
         if self.profile is None and self.state.profile in profiles:
             self.profile = profiles[self.state.profile]
+        self.enet = False
+        if enet:
+            self._enet_mode()
+        elif self.state.note == ENET_NOTE:
+            self.state.note = None  # left over from an earlier run over ENET
         for sink in sinks:
             if hasattr(sink, "on_command"):
                 sink.on_command = self.request_wake
+
+    def _enet_mode(self) -> None:
+        """Over ENET: no waking, rare readings, no standing connection (see the module docstring)."""
+        if self.enet:
+            return
+        self.enet = True
+        if self.wake_every or self.wake_at:
+            self.log("ENET: waking is not possible over ENET, the wake-up options are ignored.")
+            self.wake_every, self.wake_at = None, []
+        self.log(f"ENET: reading at most every {max(self.interval, ENET_INTERVAL) / 60:g} min, connection closed in between."
+                 " Do not lock the car with the ENET cable plugged in: the alarm may go off.")
+        self.state.note = ENET_NOTE
 
     def request_wake(self, source: str = "request") -> None:
         """Read now; wake the car for it if it sleeps (called from other threads)."""
@@ -370,6 +402,8 @@ class Monitor:
         try:
             if self.adapter is None:
                 self.adapter = self.connect()
+                if is_enet(self.adapter):
+                    self._enet_mode()
             awake, volt, _how = car_awake(self.adapter, self.awake_voltage)
             self.state.voltage_12v = volt
             self._check_after_wake(now, awake, volt)
@@ -395,10 +429,14 @@ class Monitor:
             self.log(f"Connection: {e}")
             self.state.status = "no connection"
             if requested:
-                self.state.last_wake_result = f"not possible ({requested}): no connection to the car"
+                self.state.last_wake_result = (f"not possible ({requested}): car not reachable over ENET (asleep?), ENET cannot wake it"
+                                               if self.enet else f"not possible ({requested}): no connection to the car")
             self._disconnect()
         self._last_tick = now
         self._publish()
+        if self.enet:
+            self._disconnect()  # a standing connection may keep the car awake
+            return max(self.interval, ENET_INTERVAL) if self.state.status == "awake" else self.sleep_interval
         return self.interval if self.state.status == "awake" else self.sleep_interval
 
     def _wake(self, now: datetime, reason: str) -> None:

@@ -138,6 +138,7 @@ def find_vehicle(timeout: float = 2.0) -> tuple[str, str, str] | None:
 
 class EnetAdapter:
     caf = True
+    enet = True  # the monitor treats ENET differently: no waking, no standing connection
 
     def __init__(self, host: str, timeout: float = 5.0, log_path: str | None = None):
         self.host = host

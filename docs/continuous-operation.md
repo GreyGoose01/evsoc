@@ -106,9 +106,9 @@ Depending on the adapter, evsoc sees different amounts:
 |---|---|---|
 | ELM327/OBDLink | 12 V voltage, without bus traffic | read request on the CAN |
 | CAN interface (`can://`) | traffic on the bus | read request on the CAN |
-| ENET (BMW/Mini) | only "gateway reachable" | unclear, see below |
+| ENET (BMW/Mini) | only "gateway reachable" | no (tested on an i4 G26), see below |
 
-**BMW over ENET:** a sleeping car cannot be reached over ENET, and evsoc cannot measure the 12 V voltage there. Whether connection attempts wake the gateway is not established; the wake test shows it. Conversely, a permanently plugged ENET cable can keep the car awake and drain the 12 V battery. Before continuous operation over ENET, run the wake test and check the 12 V voltage overnight. For permanent reading, an adapter on the CAN pins (OBDLink, CAN interface, evsoc box) is the better checkable choice because it measures the voltage.
+**BMW over ENET:** a sleeping car cannot be reached over ENET, and evsoc cannot measure the 12 V voltage there. Connection attempts do not wake the gateway (tested on an i4 G26). A plugged ENET cable can also keep the car awake, and on the i4 a locked car with the cable plugged in set off its alarm after a while. So in continuous operation over ENET: no wake-up options, a reading at most every 10 minutes, no connection in between. For permanent reading an adapter on the CAN pins (OBDLink, CAN interface, evsoc box) is the right choice, because it measures the voltage and sends nothing while the car sleeps. Details: [test-bmw-i4.md](test-bmw-i4.md).
 
 ## Waking once a day?
 

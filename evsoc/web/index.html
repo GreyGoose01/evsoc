@@ -354,6 +354,7 @@ summary { cursor: pointer; color: var(--muted); font-size: 13.5px; }
     <section class="card c7">
       <h2>Continuous operation</h2>
       <p class="sub">The adapter stays in the car. evsoc only asks while the car is awake (12 V voltage) and otherwise keeps the last value.</p>
+      <div class="notice warn" id="enetMonNotice" hidden>BMW ENET: a sleeping car cannot be woken this way, so the wake-up options are off. evsoc reads at most every 10 minutes and closes the connection in between. Do not lock the car with the ENET cable plugged in: the alarm may go off. For continuous operation a CAN adapter on pins 6/14 is the better choice.</div>
       <div class="grid2">
         <div><label for="mInterval">Interval awake (s)</label><input id="mInterval" type="number" value="60" min="10"></div>
         <div><label for="mSleep">Interval asleep (s)</label><input id="mSleep" type="number" value="300" min="30"></div>
@@ -375,6 +376,7 @@ summary { cursor: pointer; color: var(--muted); font-size: 13.5px; }
     <section class="card">
       <h2>Wake test</h2>
       <p class="sub">Measures whether the parked car can be woken through the OBD socket and whether it falls asleep again afterwards. Lock it and wait 15 to 30 minutes first so that it really sleeps. It is never woken below 12.2 V.</p>
+      <div class="notice warn" id="enetWakeNotice" hidden>BMW ENET: a sleeping BMW is not expected to wake up over ENET (tested on an i4 G26), and with the ENET cable plugged in a locked car may set off its alarm. Stay near the car.</div>
       <div class="grid4">
         <div><label for="wtMin">Watch (minutes)</label><input id="wtMin" type="number" value="20" min="1" max="240"></div>
       </div>
@@ -727,7 +729,7 @@ $("sniffFile").onchange = async (ev) => {
 $("btnMonStart").onclick = () => withBusy($("btnMonStart"), () => api("/api/monitor/start", {
   url: $("adapterUrl").value, profile: selectedProfile, car: $("carQ").value.trim() || null,
   interval: $("mInterval").value, sleep_interval: $("mSleep").value, awake_voltage: $("mVolt").value,
-  wake_every: $("mWake").value || null, wake_at: $("mWakeAt").value || null,
+  wake_every: $("mWake").disabled ? null : $("mWake").value || null, wake_at: $("mWakeAt").disabled ? null : $("mWakeAt").value || null,
   battery_kwh: $("batteryKwh").value || null,
 }));
 $("btnMonStop").onclick = () => withBusy($("btnMonStop"), () => api("/api/monitor/stop", {}));
@@ -792,6 +794,9 @@ async function refresh() {
     $("connNotice").innerHTML = s.connected ? `<div class="notice ok">Connected to ${esc(s.url)}</div>` : "";
     for (const id of ["btnRead", "btnAuto", "btnProbe", "btnRaw", "btnBusScan"]) $(id).disabled = !s.connected || !idle;
     $("btnMonStart").disabled = !idle; $("btnMonStop").disabled = !s.monitor.running; $("btnMonWake").disabled = !s.monitor.running;
+    const enet = ($("adapterUrl").value.trim() || s.url || "").startsWith("enet");
+    $("enetMonNotice").hidden = $("enetWakeNotice").hidden = !enet;
+    $("mWake").disabled = $("mWakeAt").disabled = enet;
     $("btnConnect").disabled = !idle; $("btnSniff").disabled = !idle; $("btnWakeTest").disabled = !idle;
     $("btnSniffMark").disabled = !(s.job.running && s.job.kind === "Listening");
     renderReading(s.last, s.monitor.running ? s.monitor.state : null);
